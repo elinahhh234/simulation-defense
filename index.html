@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>仿真保卫战</title>
-<meta name="claude:search" content="仿真保卫战：一局一分半到三分钟的网页小游戏，有三关，每关三颗星，时间管理加打地鼠。玩家把仿真任务交给三台服务器，赶走来抢名额的鹅，VPN 断了要赶快插回去，还要处理不收敛、磁盘满和内存不够，也能冒险偷用隔壁老师的服务器，在周日 23:59 截止前全部跑完。“看说明”用大白话解释每个科研梗。画面是运河边的三台卡通服务器，天色随时间变化。Simulation defense, a PhD deadline arcade game.">
+<meta name="claude:search" content="仿真保卫战：一局一到三分钟的网页小游戏，时间管理加打地鼠。闯关分八关，每关多一两样新东西，三颗星；打通后解锁“全都上”，可选难度和时长。玩家把仿真任务交给三台服务器，赶走抢名额的鹅，接回断掉的 VPN，冒险偷用隔壁老师的服务器，在周日 23:59 截止前跑完。画面是运河边的卡通服务器，“看说明”解释每个科研梗。Simulation defense, a PhD deadline arcade game with a campaign.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@500;700;900&display=swap">
 <style>
 :root{color-scheme:light;--ink:#1f1a2b;--paper:#fff6df;--desk:#c23a2b;--desk2:#9c2a20;--note:#ffe07a;--sky1:#7fcbe6;--sky2:#fbe9b7;--dim:0}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--desk);color:var(--ink);font:500 16px/1.5 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -147,6 +148,19 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 
 #help span{display:block;font-size:15px;line-height:1.5}
 #help span+span{font-weight:700}
 #panel h2:focus{outline:0}
+#modes{gap:0;background:#0003;border-radius:12px;margin-bottom:8px}#modes label{flex:1 1 0}#modes span{text-align:center;background:none;padding:7px 4px}#modes input:checked+span{background:var(--paper)}
+#stages{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+#stages label{position:relative;cursor:pointer}#stages input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#stages span{display:block;background:#0003;border-radius:10px;text-align:center;font-weight:900;font-size:19px;line-height:1.2;padding:6px 0 5px}
+#stages em{display:block;height:16px;font:500 13px/16px "Noto Sans SC",sans-serif;white-space:nowrap}
+#stages .star{width:12px;height:12px;stroke-width:2.2}
+#stages input:checked+span{background:var(--paper);color:var(--ink)}#stages input:disabled+span{opacity:.55}#stages input:disabled{cursor:default}
+#stages input:focus-visible+span{outline:3px solid #fff}
+#panel #intro{margin:10px 0 0;min-height:4.5em}#intro b{display:block;font-size:18px;color:var(--note)}
+#panel #lock{margin:4px 0 8px}#cheat label{flex:none}#cheat{margin-bottom:12px}
+#cheat input{position:static;opacity:1;width:110px;height:46px;border:0;border-radius:10px;padding:0 12px;font:700 16px "Noto Sans SC",sans-serif;background:var(--paper);color:var(--ink);cursor:text}
+#cheat input:focus-visible{outline:3px solid #fff}
+.gorow{margin:12px 0}#won{font-weight:900;font-size:18px;color:var(--note)}
 #lens{margin-top:8px}#lens label{flex:1 1 0}#lens span{text-align:center;padding:7px 4px}
 .star{width:20px;height:20px;fill:#0000;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;opacity:.6}
 .star.on{fill:#ffc928;stroke:#1f1a2b;opacity:1}
@@ -224,17 +238,32 @@ const LV=[
 const LEN=[{n:'1 分半',T:90,w:.66,j:.6,cups:-1},{n:'2 分钟',T:120,w:.85,j:.72,cups:0},{n:'3 分钟',T:180,w:1,j:1,cups:0}];
 // 第二颗星：至少提前多少小时，行是关卡，列是时长
 const GOAL=[[8,14,25],[6,10,18],[3,5,8]];
+// 闯关：每关在前面的基础上加 add 里的内容；goal、goal2 是第二、三颗星要提前的小时数
+// 有东西会出事故（会被发现、会断线）以后，第三颗星改成零事故
+const STAGE=[
+ {n:'先把仿真交上去',add:[],T:60,jobs:6,m:0.55,k:1.3,goal:5,goal2:8,d:'点一张便签，再点服务器上的空位。全部跑完就过关。',say:'先点一张便签，再点一个空位。长的先交，别让位置空着。'},
+ {n:'隔壁老师的宝贝',add:['baby'],T:60,jobs:7,m:0.6,k:1.3,goal:5,goal2:8,d:'多了一台紫色的服务器，速度是普通的两倍。先放心用，还没人发现。',say:'下面紫色那台快一倍，把最长的仿真交给它。'},
+ {n:'他起疑了',add:['sus'],T:75,jobs:8,m:0.68,k:1.3,goal:6,d:'那台用着用着，“起疑”会涨。涨高了点一下撤回，被抓就冻结 10 秒，整局不能再用。',say:'用紫色那台时盯着“起疑”，涨到一半左右就点一下撤回。'},
+ {n:'鹅来了',add:['goose'],T:75,jobs:8,m:0.66,k:1.3,goal:6,d:'隔壁组的鹅会来抢空位。飞着时点一下就走，坐下了要点三下。',say:'鹅只抢空位。早点把位置填满，飞来了就点它。'},
+ {n:'VPN 断了',add:['vpn'],T:90,jobs:9,m:0.7,k:1.35,goal:8,d:'断线后 8 秒内要接回去，不然仿真全被清掉。多了“存盘”，被清掉也能从存盘的地方接着跑。',say:'VPN 随时会断，断了先救它。平时有空就点“存盘”。'},
+ {n:'不收敛和磁盘满',add:['stuck','disk'],T:90,jobs:9,m:0.66,k:1.35,goal:8,d:'仿真会卡住，点它三下就好。服务器下面多了磁盘条，快满时点一下清理。',say:'变红的仿真点三下。磁盘条变红也点一下。'},
+ {n:'内存不够',add:['mem','coffee'],T:90,jobs:9,m:0.64,k:1.3,goal:8,d:'有的服务器内存会被占满，标着“吃内存”的便签得换一台。多了咖啡，喝了时间变慢。',say:'便签上写着“吃内存”的，避开内存满的服务器。忙不过来就喝咖啡。'},
+ {n:'审稿人二',add:['fast','rev'],T:120,jobs:11,m:0.76,k:1.2,goal:9,d:'中途会加一个仿真。多了“放宽精度”，快一倍，但四成会被退回。打通这关解锁“全都上”。',say:'最后一关，所有东西都到齐了。留点时间给审稿人二。'}];
+const ALL=['baby','sus','goose','vpn','stuck','disk','mem','coffee','fast','rev'];
+const feats=i=>Object.fromEntries(ALL.map(k=>[k,i<0||STAGE.slice(0,i+1).some(g=>g.add.includes(k))]));
 const FULL=180,HOUR=3,GRACE=8;
 const POOL=[['典型角相噪',34],['慢角 −40°',42],['快角 125°',42],['温度扫描',36],['调谐范围',30],['起振时间',22],['电源推频',26],['蒙卡 200 次',72,1],['电感电磁场',60,1],['后仿相噪',66,1],['VerilogA',48,1],['瞬态噪声',54],['偏置噪声',28],['电容阵列',32],['负载扫描',30],['幅度检查',20],['电源抑制',26],['封装寄生',46]];
 const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-function make(lv,len=2){
- const L=LV[lv],N=LEN[len],T=N.T,cnt=Math.round(L.jobs*N.j),must=shuffle(POOL.filter(p=>p[2])).slice(0,Math.max(2,Math.round(cnt/3.6))),rest=shuffle(POOL.filter(p=>!p[2])).slice(0,cnt-must.length);
- return {ver:3,lv,len,T,t:0,over:null,sel:0,fast:false,cups:L.cups+N.cups,slow:0,saveCd:0,seq:cnt,
-  jobs:shuffle([...must,...rest]).map((p,i)=>({id:i,n:p[0],w:Math.round(p[1]*L.m*N.w),p:0,ck:0,st:'q',fast:false,big:!!p[2]})),
+const NEVER=1e9;
+// stage 是闯关的第几关（从 0 数），-1 表示全都上，这时才看 lv 和 len
+function make(lv,len=2,stage=-1){
+ const G=STAGE[stage],L=G||LV[lv],N=G?{T:G.T,w:1,j:1,cups:0}:LEN[len],T=N.T,f=feats(stage),cnt=Math.round(L.jobs*N.j),must=shuffle(POOL.filter(p=>p[2])).slice(0,Math.max(2,Math.round(cnt/3.6))),rest=shuffle(POOL.filter(p=>!p[2])).slice(0,cnt-must.length);
+ return {ver:4,lv,len,stage,f,k:L.k,goal:G?G.goal:GOAL[lv][len],goal2:G&&!f.sus&&!f.vpn?G.goal2:0,T,t:0,over:null,sel:0,fast:false,cups:f.coffee?(L.cups??2)+N.cups:0,slow:0,saveCd:0,seq:cnt,
+  jobs:shuffle([...must,...rest]).map((p,i)=>({id:i,n:p[0],w:Math.round(p[1]*L.m*N.w),p:0,ck:0,st:'q',fast:false,big:f.mem&&!!p[2]})),
   slots:[0,0,1,1,2,2,3].map(s=>({s,job:null,goose:0,taps:0,stuck:0,at:0})),
   disk:[0,0,0,0],clean:[0,0,0,0],mem:[0,0,0,0],sus:0,banned:false,freeze:0,fly:[],vpn:{on:true,left:0,need:0,kind:'plug',code:0,opts:[]},
-  next:{vpn:rnd(20,26)*L.k,goose:9*L.k,stuck:rnd(16,22)*L.k,rev:T*rnd(.38,.5),mem:rnd(24,34)*L.k},ev:[],
+  next:{vpn:f.vpn?rnd(20,26)*L.k:NEVER,goose:f.goose?9*L.k:NEVER,stuck:f.stuck?rnd(16,22)*L.k:NEVER,rev:f.rev?T*rnd(.38,.5):0,mem:f.mem?rnd(24,34)*L.k:NEVER},ev:[],
   st:{geese:0,vpn:0,killed:0,stuck:0,bounced:0,clean:0}};
 }
 const job=(S,id)=>S.jobs.find(j=>j.id===id);
@@ -247,29 +276,30 @@ function tapSlot(S,i){
  if(S.over)return;const s=S.slots[i];
  if(!S.vpn.on)return S.ev.push(['novpn']);
  if(s.goose>0){s.taps--;if(s.taps<=0){s.goose=0;S.st.geese++;S.ev.push(['shoo'])}else S.ev.push(['tap']);return}
+ if(i===6&&!S.f.baby)return;
  if(i===6&&S.banned)return S.ev.push(['banned']);
  if(s.job===null){const j=selected(S);if(!j)return S.ev.push(['noq']);if(j.big&&S.mem[s.s]>0)return S.ev.push(['nomem',j.n]);j.st='run';s.at=S.t;j.fast=S.fast&&!j.once;s.job=j.id;s.stuck=0;const q=queued(S);S.sel=q.length?q[0].id:-1;return S.ev.push(['submit',j.n])}
  if(s.stuck>0){s.stuck--;if(!s.stuck){S.st.stuck++;S.ev.push(['conv'])}else S.ev.push(['tap']);return}
- if((i===6&&S.t-s.at>.8)||starved(S,s)){const j=job(S,s.job);j.ck=j.p;j.st='q';s.job=null;S.sel=j.id;S.ev.push([i===6?'sneak':'back',j.n])}
+ if((i===6&&S.f.sus&&S.t-s.at>.8)||starved(S,s)){const j=job(S,s.job);j.ck=j.p;j.st='q';s.job=null;S.sel=j.id;S.ev.push([i===6?'sneak':'back',j.n])}
 }
 function tapFly(S,id){const k=S.fly.findIndex(f=>f.id===id);if(k<0)return;S.fly.splice(k,1);S.st.geese++;S.ev.push(['shoo'])}
 function tapVpn(S,i){
  const v=S.vpn;if(v.on||S.over)return;
  if(v.kind==='code'){if(v.opts[i]!==v.code){v.left=Math.max(.3,v.left-1.5);return S.ev.push(['wrong'])}v.need=0}else v.need--;
- if(v.need<=0){v.on=true;S.st.vpn++;S.next.vpn=rnd(22,34)*LV[S.lv].k;S.ev.push(['vpnok'])}else S.ev.push(['tap']);
+ if(v.need<=0){v.on=true;S.st.vpn++;S.next.vpn=rnd(22,34)*S.k;S.ev.push(['vpnok'])}else S.ev.push(['tap']);
 }
 function clean(S,s){if(S.over)return;if(!S.vpn.on)return S.ev.push(['novpn']);if(S.clean[s]>0||S.disk[s]<.15)return;S.clean[s]=1.5;S.st.clean++;S.ev.push(['clean'])}
-function save(S){if(S.over||S.saveCd>0)return;if(!S.vpn.on)return S.ev.push(['novpn']);S.saveCd=14;for(const s of S.slots)if(s.job!==null){const j=job(S,s.job);j.ck=j.p}S.ev.push(['save'])}
+function save(S){if(S.over||!S.f.vpn||S.saveCd>0)return;if(!S.vpn.on)return S.ev.push(['novpn']);S.saveCd=14;for(const s of S.slots)if(s.job!==null){const j=job(S,s.job);j.ck=j.p}S.ev.push(['save'])}
 function coffee(S){if(S.over||!S.cups||S.slow>0)return;S.cups--;S.slow=9;S.ev.push(['coffee'])}
 function step(S,dt){
- if(S.over)return;const L=LV[S.lv],w=dt*(S.slow>0?.5:1),v=S.vpn;
+ if(S.over)return;const L=S,w=dt*(S.slow>0?.5:1),v=S.vpn;
  S.slow=Math.max(0,S.slow-dt);S.saveCd=Math.max(0,S.saveCd-dt);S.t+=w;
  for(let s=0;s<3;s++)if(S.clean[s]>0){S.clean[s]-=dt;if(S.clean[s]<=0){S.clean[s]=0;S.disk[s]=0}}
  S.slots.forEach(s=>{
   if(s.goose>0){s.goose-=w;if(s.goose<=0){s.goose=0;S.ev.push(['left'])}}
   if(s.job===null||s.stuck||S.freeze>0||starved(S,s)||S.clean[s.s]>0||S.disk[s.s]>=1)return;
   const j=job(S,s.job);j.p+=dt*SRV[s.s].v*(j.fast?2:1);
-  const was=S.disk[s.s];if(s.s<3)S.disk[s.s]=Math.min(1,was+dt/(L.k*78));if(was<1&&S.disk[s.s]>=1)S.ev.push(['full',SRV[s.s].n]);
+  const was=S.disk[s.s];if(s.s<3&&S.f.disk)S.disk[s.s]=Math.min(1,was+dt/(L.k*78));if(was<1&&S.disk[s.s]>=1)S.ev.push(['full',SRV[s.s].n]);
   if(j.p>=j.w){s.job=null;if(j.fast&&Math.random()<.4){j.p=j.ck=0;j.fast=false;j.once=true;j.st='q';S.st.bounced++;S.ev.push(['bounce',j.n])}else{j.st='done';S.ev.push(['done',j.n])}}
  });
  // 内存被别人占
@@ -277,7 +307,7 @@ function step(S,dt){
  S.next.mem-=w;if(S.next.mem<=0){S.next.mem=rnd(22,36)*L.k;const e=[0,1,2].filter(s=>!S.mem[s]);if(e.length){const s=pick(e);S.mem[s]=rnd(13,19);S.ev.push(['mem',SRV[s].n])}}
  // 隔壁老师：用着就涨疑心，越高越容易被发现；不用会慢慢消
  const x=S.slots[6];
- if(x.job!==null){const was=S.sus;S.sus=Math.min(1,S.sus+w/22);if(was<.5&&S.sus>=.5)S.ev.push(['sus']);
+ if(x.job!==null&&S.f.sus){const was=S.sus;S.sus=Math.min(1,S.sus+w/22);if(was<.5&&S.sus>=.5)S.ev.push(['sus']);
   if(Math.random()<w*.25*S.sus**3){const j=job(S,x.job);j.p=j.ck;j.st='q';x.job=null;x.stuck=0;S.banned=true;S.freeze=10;S.ev.push(['caught'])}}
  else S.sus=Math.max(0,S.sus-w/30);
  // VPN
@@ -298,8 +328,8 @@ function step(S,dt){
 }
 const early=S=>Math.floor((S.T-S.t)/HOUR);
 // 三颗星：跑完、提前、零事故。没跑完一颗也没有
-const stars=S=>S.over!=='win'?[false,false,false]:[true,early(S)>=GOAL[S.lv][S.len],!S.st.killed&&!S.banned];
-return {starved,early,stars,SRV,LV,LEN,GOAL,FULL,HOUR,GRACE,make,step,tapSlot,tapFly,tapVpn,clean,save,coffee,selected,queued,doneN,job};
+const stars=S=>S.over!=='win'?[false,false,false]:[true,early(S)>=S.goal,S.goal2?early(S)>=S.goal2:!S.st.killed&&!S.banned];
+return {starved,early,stars,SRV,LV,LEN,GOAL,STAGE,feats,FULL,HOUR,GRACE,make,step,tapSlot,tapFly,tapVpn,clean,save,coffee,selected,queued,doneN,job};
 })();
 </script>
 <script>
@@ -309,7 +339,12 @@ let S=null,playing=false,view='start',lv=1,snd=true,last=0,ac=null,qKey='',el={}
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('simdef-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('simdef-'+k,JSON.stringify(v))}catch{}}};
 let best=store.get('best',{}),got=store.get('stars',{}),len=store.get('len',1),fresh=false;
 for(const k of ['0','1','2'])if(k in best){best[k+'-2']??=best[k];got[k]??=1;delete best[k]} // 旧版只有 3 分钟，记录搬过来
-if(!C.LEN[len])len=1;lv=store.get('lv',1);snd=store.get('snd',true);
+if(!C.LEN[len])len=1;
+// 闯关：camp 是每关的星数，full 是选中的玩法，open 是全都上有没有解锁（以前赢过的人直接解锁）
+let camp=store.get('camp',{}),open=store.get('open',false)||Object.keys(got).length>0,full=store.get('full',false)&&open,stage=0;
+const last8=C.STAGE.length-1,can=i=>i===0||open||camp[i-1]>0;
+while(stage<last8&&camp[stage]>0)stage++;
+lv=store.get('lv',1);snd=store.get('snd',true);
 const put=(e,p,v)=>{if(e['_'+p]!==v){e['_'+p]=v;e[p]=v}};
 const cls=(e,c,on)=>e.classList.toggle(c,!!on);
 
@@ -345,6 +380,7 @@ function render(){
  const d=C.doneN(S),n=S.jobs.length;put($('count'),'textContent',`跑完 ${d} / ${n}`);
  $('bar').style.width=S.jobs.reduce((a,j)=>a+(j.st==='done'?j.w:0),0)/S.jobs.reduce((a,j)=>a+j.w,0)*100+'%';
  sky(off+S.t);
+ const F=S.f;$('side').hidden=!F.baby;$('sus').hidden=!F.sus;$('save').hidden=!F.vpn;$('mode').hidden=!F.fast;$('coffee').hidden=!F.coffee;$('tools').hidden=!F.vpn&&!F.fast&&!F.coffee;for(const b of el.disk)b.hidden=!F.disk;
  S.slots.forEach((s,i)=>{
   const b=el.slot[i],[bar,nm,tx]=[b.children[0],b.querySelector('b'),b.querySelector('span')];
   const j=s.job===null?null:C.job(S,s.job),starve=C.starved(S,s),halt=j&&(S.freeze>0||starve||S.disk[s.s]>=1||S.clean[s.s]>0),sel=C.selected(S);
@@ -355,7 +391,7 @@ function render(){
   if(i===6&&S.banned){a='用不了了';t='已被隔壁老师发现'}else
   if(s.goose>0){a='被占了';t=`点 ${s.taps} 下`}
   else if(!j){a=i===6?'隔壁老师的宝贝':'空位';t=sel&&sel.big&&S.mem[s.s]>0?'内存不够':i===6?'偷偷提交，快一倍':'点我提交'}
-  else{a=j.n;t=s.stuck?`不收敛 点 ${s.stuck} 下`:halt?(S.freeze>0?'冻结 '+Math.ceil(S.freeze)+' 秒':starve?'点我撤回':S.clean[s.s]>0?'清理中':'磁盘满了'):'还要 '+hrs((j.w-j.p)/C.SRV[s.s].v/(j.fast?2:1))+(i===6?'，点我撤回':'')}
+  else{a=j.n;t=s.stuck?`不收敛 点 ${s.stuck} 下`:halt?(S.freeze>0?'冻结 '+Math.ceil(S.freeze)+' 秒':starve?'点我撤回':S.clean[s.s]>0?'清理中':'磁盘满了'):'还要 '+hrs((j.w-j.p)/C.SRV[s.s].v/(j.fast?2:1))+(i===6&&F.sus?'，点我撤回':'')}
   put(nm,'textContent',a);put(tx,'textContent',t);
  });
  for(let s=0;s<3;s++){
@@ -412,49 +448,69 @@ function beep(n){if(!snd)return;try{ac=ac||new (window.AudioContext||window.webk
 function drain(){for(const [k,a] of S.ev.splice(0)){const s=SAY[k]&&SAY[k](a);if(s)put($('say'),'textContent',s);beep(k);if(k==='win'||k==='lose')finish()}}
 
 // 面板
+// 说明：第一项是从哪样东西开始出现，空着表示一直有
 const HELP=[
- ['仿真','芯片造出来之前，先让电脑算一遍它能不能正常工作。一个仿真常常要跑几小时。','选一张便签，再点服务器上的空位。长的先交，短的留着填空。'],
- ['服务器和名额','仿真要在学校的大电脑上跑，大家共用，位置有限。名字后面的数字是速度，越大越快。','三台一共六个位置，别让它们空着。'],
- ['鹅','也想用服务器的隔壁组同学。','飞着时点一下就走，坐下了要点三下。只抢空位。'],
- ['VPN','在家连学校服务器用的专线。一断，学校会把你正在跑的仿真全关掉。','马上点插头，或点和验证码一样的数字。'],
- ['存盘','把算到一半的进度记下来。','有空就点。断线超时后，仿真从上次存盘的地方接着跑。'],
- ['不收敛','电脑反复试算，怎么都得不出稳定的答案，就卡住了。','点它三下，换个起点重新算。'],
- ['磁盘满','仿真会生成很多大文件，把硬盘塞满。','点那台服务器下面的磁盘条清理，不必等到满。'],
- ['内存满','内存是电脑干活时的桌面，被别人占满了就摊不开大活。','标着“吃内存”的便签换一台跑，别的照常。'],
- ['放宽精度','算得粗一点会快很多，但结果可能不可信。','快一倍，四成机会被退回重跑。时间不够时再赌。'],
- ['隔壁老师的宝贝','别的老师的好机器，同组能用，但用多了会被发现。','快，但“起疑”会涨。涨高了就点一下撤回，被抓会冻结所有仿真 10 秒，那台再也不能用。'],
- ['审稿人二','论文发表前要请同行挑毛病，“二号审稿人”是出了名爱加要求的那位。','中途会多一张便签，留点时间给它。'],
- ['咖啡','科研人员的燃料。','喝了以后时间变慢，仿真照常跑，忙不过来时用。']];
+ ['','仿真','芯片造出来之前，先让电脑算一遍它能不能正常工作。一个仿真常常要跑几小时。','选一张便签，再点服务器上的空位。长的先交，短的留着填空。'],
+ ['','服务器和名额','仿真要在学校的大电脑上跑，大家共用，位置有限。名字后面的数字是速度，越大越快。','三台一共六个位置，别让它们空着。'],
+ ['baby','隔壁老师的宝贝','别的老师的好机器，同组能用，速度是普通服务器的两倍。','点紫色那台提交，一次只能跑一个。'],
+ ['sus','起疑','那台用多了，隔壁老师会发现。','用着“起疑”就涨，涨高了点一下撤回，放一会儿会降。被抓会冻结所有仿真 10 秒，那台再也不能用。'],
+ ['goose','鹅','也想用服务器的隔壁组同学。','飞着时点一下就走，坐下了要点三下。只抢空位。'],
+ ['vpn','VPN','在家连学校服务器用的专线。一断，学校会把你正在跑的仿真全关掉。','马上点插头，或点和验证码一样的数字。'],
+ ['vpn','存盘','把算到一半的进度记下来。','有空就点。断线超时后，仿真从上次存盘的地方接着跑。'],
+ ['stuck','不收敛','电脑反复试算，怎么都得不出稳定的答案，就卡住了。','点它三下，换个起点重新算。'],
+ ['disk','磁盘满','仿真会生成很多大文件，把硬盘塞满。','点那台服务器下面的磁盘条清理，不必等到满。'],
+ ['mem','内存满','内存是电脑干活时的桌面，被别人占满了就摊不开大活。','标着“吃内存”的便签换一台跑，别的照常。'],
+ ['coffee','咖啡','科研人员的燃料。','喝了以后时间变慢，仿真照常跑，忙不过来时用。'],
+ ['fast','放宽精度','算得粗一点会快很多，但结果可能不可信。','快一倍，四成机会被退回重跑。时间不够时再赌。'],
+ ['rev','审稿人二','论文发表前要请同行挑毛病，“二号审稿人”是出了名爱加要求的那位。','中途会多一张便签，留点时间给它。']];
 let back='start';
 const star=on=>`<svg class="star${on?' on':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.2 4.8 1.4 6.9L12 17.7l-6.2 3.5 1.4-6.9L2 9.5l7-.9z"/></svg>`;
 const radios=(name,list,cur)=>list.map((h,i)=>`<label><input type="radio" name="${name}" id="${name}${i}" value="${i}"${i===cur?' checked':''}><span>${h}</span></label>`).join('');
 const levels=()=>`<div class="row" id="lvs" role="radiogroup" aria-label="选关卡">${radios('lv',C.LV.map((l,i)=>`${l.n}<small>${l.d}</small><em aria-label="已得 ${got[i]||0} 颗星">${[1,2,3].map(k=>star((got[i]||0)>=k)).join('')}</em>`),lv)}</div>
  <div class="row" id="lens" role="radiogroup" aria-label="选时长">${radios('len',C.LEN.map(l=>l.n),len)}</div>`;
-const goalTx=()=>{const b=best[lv+'-'+len];return `三颗星：按时跑完；提前 ${C.GOAL[lv][len]} 小时以上；零事故（没有仿真被清掉，也没被隔壁老师发现你偷用他的宝贝服务器）。${b!=null?`你的最好成绩：提前 ${b} 小时。`:''}`};
+const third=f=>'零事故（'+[f.vpn?'没有仿真被清掉':'',f.sus?'没被隔壁老师发现你偷用他的宝贝服务器':''].filter(Boolean).join('，也')+'）';
+const goalTx=()=>{
+ if(full){const b=best[lv+'-'+len];return `三颗星：按时跑完；提前 ${C.GOAL[lv][len]} 小时以上；${third(C.feats(-1))}。${b!=null?`你的最好成绩：提前 ${b} 小时。`:''}`}
+ const g=C.STAGE[stage],f=C.feats(stage);return `三颗星：按时跑完；提前 ${g.goal} 小时以上；${f.vpn||f.sus?third(f):`提前 ${g.goal2} 小时以上`}。`};
 const goal=()=>`<p id="goal">${goalTx()}</p>`;
+const small=n=>[1,2,3].map(k=>star((n||0)>=k)).join('');
+const stages=()=>`<div id="stages" role="radiogroup" aria-label="选第几关">${C.STAGE.map((g,i)=>`<label><input type="radio" name="stage" id="stage${i}" value="${i}"${i===stage?' checked':''}${can(i)?'':' disabled'} aria-label="第 ${i+1} 关 ${g.n}，${can(i)?`已得 ${camp[i]||0} 颗星`:'未解锁'}"><span>${i+1}<em>${can(i)?small(camp[i]):'未开'}</em></span></label>`).join('')}</div>
+ <p id="intro"><b>第 ${stage+1} 关　${C.STAGE[stage].n}</b>${C.STAGE[stage].d}</p>`;
+const locked=()=>`<p id="lock">打通第 ${last8+1} 关就能解锁：所有意外一起来，还能选难度和时长。</p><div class="row" id="cheat"><label for="cc">有作弊码？</label><input id="cc" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="三位数字"><span id="ccmsg" role="status"></span></div>`;
+let peekFull=false; // 没解锁时点了“全都上”，只看解锁方法
+const picker=()=>`<div class="row" id="modes" role="radiogroup" aria-label="选玩法">${radios('md',['闯关',open?'全都上':'全都上（未解锁）'],full||peekFull?1:0)}</div>${full?levels():peekFull?locked():stages()}`;
+const goTx=()=>full?'开始仿真':`开始第 ${stage+1} 关`;
+const repick=()=>{$('pick').innerHTML=picker();$('goal').textContent=peekFull?'':goalTx();$('go').hidden=peekFull;if($('tohelp'))$('tohelp').hidden=false;$('go').textContent=view==='end'?endGo():goTx()};
+// 结算画面的主按钮：赢了去下一关，输了重来
+const endGo=()=>full?(S.stage<0?'再来一局':'挑战全都上'):stage===S.stage?(S.over==='win'?'再来一次':'再试一次'):goTx();
 function panel(v){
- view=v;playing=false;game.classList.add('menu');let h='';
- if(v==='start')h=`<p>周日 23:59 截稿，仿真一个都还没跑。</p>
- <ul id="how"><li><b>空位</b>：选一张便签，再点空位提交。</li><li><b>鹅</b>：来抢服务器名额，飞着时点一下就走。</li><li><b>VPN</b>：断了要马上接，超时仿真全被清掉。</li></ul>${levels()}<div class="row" style="margin-top:14px"><button class="go" id="go">开始仿真</button><button class="go alt" id="tohelp">看说明</button></div>${goal()}
- <p id="keys">键盘：1 到 7 点服务器位置，V 接 VPN，S 存盘，D 清最满的磁盘，F 切换精度，C 咖啡，P 暂停。</p>`;
- if(v==='help')h=`<h2 tabindex="-1">怎么玩</h2><p>你是做芯片研究的学生，论文周日 23:59 截稿。在那之前把所有仿真跑完就赢，一局多长自己选。</p><ul id="help">${HELP.map(([t,a,b])=>`<li><b>${t}</b><span>${a}</span><span>${b}</span></li>`).join('')}</ul><div class="row"><button class="go" id="back">看懂了</button></div>`;
+ view=v;playing=false;peekFull=false;game.classList.add('menu');let h='';
+ if(v==='start')h=`<div id="pick">${picker()}</div><div class="row gorow"><button class="go" id="go">${goTx()}</button><button class="go alt" id="tohelp">看说明</button></div>${goal()}
+ ${full?'<p id="keys">键盘：1 到 7 点服务器位置，V 接 VPN，S 存盘，D 清最满的磁盘，F 切换精度，C 咖啡，P 暂停。</p>':''}`;
+ const hf=v==='help'&&back==='pause'?S.f:C.feats(full?-1:stage),all=hf.rev;
+ if(v==='help')h=`<h2 tabindex="-1">怎么玩</h2><p>你是做芯片研究的学生，论文周日 23:59 截稿。在那之前把所有仿真跑完就赢，${all?'':'每过一关，会多一两样新东西，说明也会跟着变长。'}</p><ul id="help">${HELP.filter(x=>!x[0]||hf[x[0]]).map(([,t,a,b])=>`<li><b>${t}</b><span>${a}</span><span>${b}</span></li>`).join('')}</ul><div class="row"><button class="go" id="back">看懂了</button></div>`;
  if(v==='pause')h=`<h2>先歇会儿</h2><p>截止日期也停下来等你了，只有游戏里才有这种好事。</p><div class="row"><button class="go" id="cont">继续</button><button class="go alt" id="tohelp">看说明</button><button class="go alt" id="quit">重新开始</button></div>`;
  if(v==='end'){
-  const w=S.over==='win',d=C.doneN(S),n=S.jobs.length,early=C.early(S),st=S.st,r=early/(S.T/C.HOUR),sr=C.stars(S),g=C.GOAL[S.lv][S.len];
+  const w=S.over==='win',d=C.doneN(S),n=S.jobs.length,early=C.early(S),st=S.st,r=early/(S.T/C.HOUR),sr=C.stars(S),F=S.f;
   const hd=w?(r>=.3?'提前交稿，全组震惊':r>=.08?'交稿成功':'23 点 59 分，压线交稿'):(d/n>=.8?'就差一点点':d/n>=.5?'申请延期一周':'改投下一届');
   const tx=w?(r>=.3?'导师回信：“这么快？那再加几个工艺角吧。”':r>=.08?'导师回信：“不错，图能不能换个颜色？”':'提交系统转了三圈才显示成功，你的心跳也是。')
-   :(d/n>=.8?`只剩 ${n-d} 个没跑完。下次先交最长的那几个，把短的留到最后填空。`:'长仿真要早点交，快到断线的时候记得先存盘。');
-  h=`<h2>${hd}</h2><ul id="got" aria-label="得到 ${sr.filter(Boolean).length} 颗星">${[['按时跑完'],[`提前 ${g} 小时`],['零事故']].map(([t],i)=>`<li class="${sr[i]?'on':''}">${star(sr[i])}${t}</li>`).join('')}</ul><p>${fresh?'新纪录！':''}${tx}${S.banned?'另外，隔壁老师想找你聊聊。':''}</p><ul id="nums"><li><b>${d}/${n}</b>跑完的仿真</li>${w?`<li><b>${early}</b>提前的小时数</li>`:''}<li><b>${st.geese}</b>请走的鹅</li><li><b>${st.vpn}</b>接回 VPN 次数</li><li><b>${st.killed}</b>被清掉的仿真</li></ul>${levels()}<div class="row" style="margin-top:14px"><button class="go" id="go">再来一局</button></div>${goal()}`}
+   :(d/n>=.8?`只剩 ${n-d} 个没跑完。下次先交最长的那几个，把短的留到最后填空。`:''+(F.vpn?'长仿真要早点交，有空就存盘。':'长仿真要早点交，别让位置空着。'));
+  h=`<h2>${hd}</h2><ul id="got" aria-label="得到 ${sr.filter(Boolean).length} 颗星">${[['按时跑完'],[`提前 ${S.goal} 小时`],[S.goal2?`提前 ${S.goal2} 小时`:'零事故']].map(([t],i)=>`<li class="${sr[i]?'on':''}">${star(sr[i])}${t}</li>`).join('')}</ul><p>${fresh?'新纪录！':''}${tx}${S.banned?'另外，隔壁老师想找你聊聊。':''}</p>${opened?'<p id="won">八关全部打通，“全都上”解锁了！</p>':''}<div class="row gorow"><button class="go" id="go">${endGo()}</button>${S.stage>=0&&(full||stage!==S.stage)?'<button class="go alt" id="again">再玩这关</button>':''}</div><ul id="nums"><li><b>${d}/${n}</b>跑完的仿真</li>${w?`<li><b>${early}</b>提前的小时数</li>`:''}${F.goose?`<li><b>${st.geese}</b>请走的鹅</li>`:''}${F.vpn?`<li><b>${st.vpn}</b>接回 VPN 次数</li><li><b>${st.killed}</b>被清掉的仿真</li>`:''}</ul><div id="pick">${picker()}</div>${goal()}`}
  $('panel').innerHTML=h;
 }
+let opened=false;
+function unlock(){open=true;store.set('open',true)}
 function finish(){
- fresh=false;
- if(S.over==='win'){const k=S.lv+'-'+S.len,e=C.early(S),n=C.stars(S).filter(Boolean).length;
+ fresh=false;opened=false;peekFull=false;
+ if(S.over==='win'&&S.stage>=0){const i=S.stage,n=C.stars(S).filter(Boolean).length;
+  if(!(camp[i]>=n)){fresh=camp[i]>0;camp[i]=n;store.set('camp',camp)}
+  if(i<last8)stage=i+1;else if(!open){unlock();opened=true;full=true;store.set('full',true)}}
+ else if(S.over==='win'){const k=S.lv+'-'+S.len,e=C.early(S),n=C.stars(S).filter(Boolean).length;
   if(!(best[k]>=e)){fresh=best[k]!=null;best[k]=e;store.set('best',best)}
   if(!(got[S.lv]>=n)){got[S.lv]=n;store.set('stars',got)}}
  panel('end')}
 function play(){view='play';playing=true;last=0;game.classList.remove('menu');game.classList.add('play');$('hud').hidden=false}
-function begin(){S=C.make(lv,len);qKey='';put($('say'),'textContent','三台服务器、六个空位。先选长的便签，再点空位提交。');play();render();scrollTo(0,0)}
+function begin(){S=C.make(lv,len,full?-1:stage);qKey='';put($('say'),'textContent',full?'三台服务器、六个空位。先选长的便签，再点空位提交。':C.STAGE[stage].say);play();render();scrollTo(0,0)}
 function title(){ // 封面上的样子
  S=C.make(1,2);S.t=20;[[0,'后仿相噪',.6],[1,'蒙卡 200 次',.35],[2,'电感电磁场',.75]].forEach(([i,n,p])=>{const j=S.jobs.find(x=>x.n===n);j.st='run';j.p=j.w*p;S.slots[i].job=j.id});
  S.slots[4].goose=9;S.slots[4].taps=3;S.disk=[.4,.3,.6];S.fly=[{id:900,i:5,left:3.4,side:1}];
@@ -474,19 +530,22 @@ $('save').onclick=()=>act(C.save);$('coffee').onclick=()=>act(C.coffee);$('mode'
 $('pause').onclick=()=>{if(playing)pause();else if(view==='pause')play()};
 const sndTx=()=>{$('snd').textContent=snd?'声音开':'声音关';$('snd').setAttribute('aria-pressed',snd)};sndTx();
 $('snd').onclick=()=>{snd=!snd;store.set('snd',snd);sndTx()};
-$('panel').addEventListener('click',e=>{const i=e.target.closest('button')?.id;if(i==='go')begin();if(i==='cont')play();if(i==='quit')title();if(i==='tohelp')help();if(i==='back')unhelp()});
-$('panel').addEventListener('change',e=>{if(e.target.name==='lv'){lv=+e.target.value;store.set('lv',lv)}if(e.target.name==='len'){len=+e.target.value;store.set('len',len)}if($('goal'))$('goal').textContent=goalTx()});
+$('panel').addEventListener('click',e=>{const i=e.target.closest('button')?.id;if(i==='go')begin();if(i==='again'){full=false;stage=S.stage;begin()}if(i==='cont')play();if(i==='quit')title();if(i==='tohelp')help();if(i==='back')unhelp()});
+$('panel').addEventListener('change',e=>{if(e.target.name==='lv'){lv=+e.target.value;store.set('lv',lv)}if(e.target.name==='len'){len=+e.target.value;store.set('len',len)}if(e.target.name==='stage')stage=+e.target.value;if(e.target.name==='md'){const w=e.target.value==='1';full=w&&open;peekFull=w&&!open;store.set('full',full)}if($('pick')&&e.target.id!=='cc'){const id=e.target.id;repick();$(id)?.focus({preventScroll:true})}});
+$('panel').addEventListener('input',e=>{if(e.target.id!=='cc')return;const v=e.target.value.trim();
+ if(v==='000'){unlock();peekFull=false;full=true;store.set('full',true);beep('win');repick();$('goal').textContent='作弊成功，全都上已解锁，八关也都能选。'+goalTx();$('md1').focus({preventScroll:true})}
+ else $('ccmsg').textContent=v.length>=3?'不对，再想想。':''});
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;const k=e.key.toLowerCase();
  if(k==='escape'&&view==='help')return unhelp();
  if(k==='p'){if(playing)pause();else if(view==='pause')play();return}
  if(!playing)return;
  if(!S.vpn.on&&S.vpn.kind==='code'&&'123'.includes(k))return act(C.tapVpn,+k-1);
  if(k>='1'&&k<='7')act(C.tapSlot,+k-1);
- else if(k==='v'){if(S.vpn.kind==='plug')act(C.tapVpn)}else if(k==='s')act(C.save);else if(k==='d')act(C.clean,S.disk.indexOf(Math.max(...S.disk)));else if(k==='c')act(C.coffee);else if(k==='f')act(S=>{S.fast=!S.fast})});
+ else if(k==='v'){if(S.vpn.kind==='plug')act(C.tapVpn)}else if(k==='s')act(C.save);else if(k==='d'&&S.f.disk)act(C.clean,S.disk.indexOf(Math.max(...S.disk)));else if(k==='c')act(C.coffee);else if(k==='f'&&S.f.fast)act(S=>{S.fast=!S.fast})});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 addEventListener('resize',()=>S&&render());
 function loop(t){requestAnimationFrame(loop);if(!playing){last=0;return}const dt=last?Math.min(.1,(t-last)/1000):0;last=t;C.step(S,dt);drain();render()}
-function start(d){if(d&&d.S&&d.S.ver===3&&!d.S.over){S=d.S;lv=S.lv;len=S.len;S.ev=[];play();render();panel('pause')}else title();requestAnimationFrame(loop)}
+function start(d){if(d&&d.S&&d.S.ver===4&&!d.S.over){S=d.S;lv=S.lv;len=S.len;full=S.stage<0;if(!full)stage=S.stage;S.ev=[];play();render();panel('pause')}else title();requestAnimationFrame(loop)}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>view==='play'||view==='pause'||(view==='help'&&back==='pause')?{S,lv}:{});
 if(hot?.ready)hot.ready(start);else start(hot?.data??{});
 }
