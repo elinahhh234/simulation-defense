@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>仿真保卫战</title>
+<meta name="claude:search" content="仿真保卫战：一局一分半到三分钟的网页小游戏，有三关，每关三颗星，时间管理加打地鼠。玩家把仿真任务交给三台服务器，赶走来抢名额的鹅，VPN 断了要赶快插回去，还要处理不收敛、磁盘满和内存不够，也能冒险偷用隔壁老师的服务器，在周日 23:59 截止前全部跑完。“看说明”用大白话解释每个科研梗。画面是运河边的三台卡通服务器，天色随时间变化。Simulation defense, a PhD deadline arcade game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1f1a2b;--paper:#fff6df;--desk:#c23a2b;--desk2:#9c2a20;--note:#ffe07a;--sky1:#7fcbe6;--sky2:#fbe9b7;--dim:0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--desk);color:var(--ink);font:500 16px/1.5 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+#game{min-height:100%;display:flex;flex-direction:column}
+.wrap{width:100%;max-width:1080px;margin:auto;padding-inline:16px}
+
+/* 顶栏 */
+#hud{background:var(--ink);color:#fff;padding-block:8px}
+#hud .wrap{display:flex;align-items:center;gap:14px}
+#clock{font:900 24px/1 "Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock small{display:block;font:500 13px/1.3 "Noto Sans SC",sans-serif;opacity:.8}
+#clock.hot{color:#ff9c86}
+#prog{flex:1}
+#prog p{margin:0 0 4px;font-size:14px;line-height:1.2;white-space:nowrap}
+#prog div{height:10px;border-radius:5px;background:#4a4359;overflow:hidden}
+#prog i{display:block;height:100%;background:var(--note);width:0;transition:width .3s}
+#hud button{background:#3b344a;border-radius:10px;height:44px;padding:0 12px;font-size:14px;white-space:nowrap}
+
+/* 场景 */
+#stage{position:relative;flex:1 0 auto;min-height:370px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;background:linear-gradient(var(--sky1),var(--sky2) 78%)}
+#land{position:absolute;inset:auto 0 0;width:100%;height:100%;pointer-events:none}
+#shade{position:absolute;inset:0;background:#17163f;opacity:var(--dim);pointer-events:none}
+#stars{position:absolute;inset:0 0 40%;width:100%;height:60%;opacity:calc(var(--dim)*2.4);pointer-events:none}
+#orb{position:absolute;width:64px;height:64px;margin:-32px;border-radius:50%;background:#fff3b8;pointer-events:none}
+#orb.moon{background:#f3efdc;box-shadow:inset -14px -4px 0 #cfc8bd}
+#blades{transform-box:fill-box;transform-origin:center;animation:sp 14s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#title{position:relative;margin:0;padding:22px 16px 6px;text-align:center;font:400 clamp(46px,11vw,84px)/1.05 "ZCOOL KuaiLe","Noto Sans SC",sans-serif;color:#fff;text-shadow:0 4px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink),0 -3px 0 var(--ink)}
+.play #title{display:none}
+#srvs{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2.5vw,30px);align-items:end;max-width:860px;padding-top:26px}
+.srv{position:relative;--c:#ef7f5a;--d:#c95b3b}
+.srv:nth-child(2){--c:#38a3a5;--d:#237a80}
+.srv:nth-child(3){--c:#d9a441;--d:#b07c22}
+.srv>svg{display:block;width:100%;height:auto;overflow:visible}
+.srv .head{margin-bottom:-1px}
+.box{background:linear-gradient(90deg,var(--c) 86%,var(--d) 86%);padding:4px calc(14% + 4px) 8px 6px;border-radius:0 0 10px 10px}
+.box h2{margin:0 0 4px;font-size:14px;line-height:1.3;color:#fff;white-space:nowrap;text-shadow:0 1px 2px #0006}
+.slot{position:relative;display:block;width:100%;height:58px;margin-bottom:6px;padding:6px 7px;border-radius:7px;background:#2a2438;color:#fff;text-align:left;overflow:hidden;line-height:1.25;font-size:13px}
+.slot b,.slot span{position:relative;display:block;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.slot b{font-size:14px;font-weight:700}
+.slot i{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:#3f7f5f}
+.slot.fast i{background:#b0417a}
+.slot.free{background:#2a2438;box-shadow:inset 0 0 0 2px #fff9;text-align:center}
+.slot.free:hover{background:#4b4261}
+.slot.stuck{background:#8e1f1f}.slot.stuck i{background:#c43a2c}
+.slot.goose{background:#e9f3f5;color:var(--ink);padding-left:52px}
+.slot.goose svg{position:absolute;left:0;bottom:-4px;width:44px;height:54px}
+.slot.halt i{background:#6b6577}
+.disk{display:block;width:100%;height:44px;padding:3px 7px;border-radius:7px;background:#0003;color:#fff;font-size:13px;line-height:1.3;text-align:left;white-space:nowrap}
+.disk u{display:block;height:8px;border-radius:4px;background:#0005;overflow:hidden;margin-top:3px}
+.disk i{display:block;height:100%;background:#fff;transform-origin:left}
+.disk.warn{background:var(--desk2)}.disk.warn i{background:var(--note)}
+.bad .box,.bad .head{animation:sh .25s linear infinite}
+@keyframes sh{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+#air{position:absolute;inset:0;pointer-events:none}
+.fly{position:absolute;left:0;top:0;width:66px;height:56px;margin:-28px 0 0 -33px;background:none;padding:0;pointer-events:auto}
+.fly svg{width:100%;height:100%;overflow:visible}
+.fly .w{transform-box:fill-box;transform-origin:50% 100%;animation:flap .36s ease-in-out infinite alternate}
+@keyframes flap{from{transform:scaleY(1)}to{transform:scaleY(-.55)}}
+
+/* 隔壁老师的服务器 */
+#side{display:none;position:relative;max-width:860px;margin-block:0;padding-block:6px 8px}
+.play #side{display:block}.play #srvs{margin-bottom:0;padding-top:20px}
+#side>div{display:flex;align-items:center;gap:8px;background:#5d3570;border-radius:12px;padding:5px 10px 5px 6px;color:#fff}
+#side svg{flex:0 0 58px;height:44px}
+#side .slot{flex:1;margin:0;height:46px;padding-block:4px}
+#sus{flex:0 0 92px;margin:0;font-size:13px;line-height:1.3;white-space:nowrap}
+#sus u{display:block;height:8px;margin-top:4px;border-radius:4px;background:#0006;overflow:hidden}
+#sus i{display:block;height:100%;background:var(--note);transform-origin:left}
+#sus.hot i{background:#ff7d66}
+#angry,.ban #shades{display:none}.ban #angry{display:inline}
+.box h2.mem{background:var(--ink);border-radius:5px;padding-inline:5px;margin-inline:-1px}
+.cold #srvs,.cold #side{filter:saturate(.35) brightness(1.1)}
+.note em{display:block;font-style:normal;font-weight:700;font-size:13px;line-height:1.2;color:#8d1f3f}
+
+/* 运河与 VPN */
+#vpn{position:relative;background:linear-gradient(#3c8fb0,#2b6f94);height:76px;overflow:hidden;color:#fff}
+#vpn::before{content:"";position:absolute;inset:0;background:#17163f;opacity:var(--dim)}
+#vpn.off::before{background:#a3211b;opacity:.85}
+#vpn .wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+.rope{position:absolute;top:50%;height:12px;margin-top:-6px;background:var(--ink);transition:transform .12s}
+.rope.l{left:-100vw;right:calc(50% + 74px)}
+.rope.r{right:-100vw;left:calc(50% + 74px)}
+.rope::after{content:"";position:absolute;top:-10px;width:30px;height:32px;background:var(--note);border:3px solid var(--ink);border-radius:6px}
+.rope.l::after{right:-8px}.rope.r::after{left:-8px;background:var(--paper)}
+.rope i{position:absolute;inset:4px 0;background:repeating-linear-gradient(90deg,#9ff2ff 0 14px,transparent 14px 60px);animation:pk .9s linear infinite}
+@keyframes pk{to{background-position:60px 0}}
+.off .rope i{display:none}
+#plug{position:relative;min-width:132px;height:52px;border-radius:12px;background:var(--ink);font-weight:700;font-size:15px;line-height:1.2;padding:0 10px}
+.off #plug{background:var(--note);color:var(--ink)}
+#mfa{position:relative;display:none;align-items:center;gap:8px;font-weight:700;background:var(--ink);padding:6px 10px;border-radius:12px;font-size:15px;white-space:nowrap}
+#mfa button{width:52px;height:46px;border-radius:9px;background:var(--note);color:var(--ink);font-weight:900;font-size:19px}
+.code #mfa{display:flex}.code #plug{display:none}
+#grace{position:absolute;left:0;bottom:0;height:7px;width:100%;background:var(--note);transform-origin:left;transform:scaleX(0)}
+
+/* 书桌 */
+#desk{background:linear-gradient(var(--desk),var(--desk2));color:#fff;padding-block:10px 16px}
+#say{margin:0 0 8px;min-height:48px;display:flex;align-items:center;font-size:15px;line-height:1.45}
+#tools{display:flex;gap:8px;margin-bottom:10px}
+#tools button{flex:1;min-height:52px;border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:15px;line-height:1.25;padding:4px 6px;box-shadow:0 4px 0 #0004}
+#tools button:active{transform:translateY(3px);box-shadow:0 1px 0 #0004}
+#tools small{display:block;font-weight:500;font-size:13px}
+#tools button:disabled{opacity:.55;cursor:default}
+#mode[aria-pressed=true]{background:#ffb3d3}
+#queue{display:flex;gap:9px;overflow-x:auto;padding:6px 5px 10px;min-height:104px;scrollbar-width:thin;scrollbar-color:#fff8 transparent}
+.note{position:relative;flex:0 0 112px;height:84px;padding:9px 9px 6px;background:var(--note);color:var(--ink);text-align:left;line-height:1.3;font-size:13px;border-radius:2px 2px 14px 2px;box-shadow:2px 4px 0 #0003}
+.note:nth-child(even){transform:rotate(-1.4deg)}.note:nth-child(3n){transform:rotate(1.2deg)}
+.note b{display:block;font-size:15px;white-space:nowrap}
+.note.sel{background:#fff;box-shadow:0 0 0 4px var(--ink),2px 6px 0 #0003}
+.note.new{background:#ffb3d3}
+.note i{position:absolute;left:9px;right:9px;bottom:8px;height:6px;background:#0002}
+.note i u{display:block;height:100%;background:var(--ink)}
+#empty{align-self:center;font-size:15px}
+
+/* 开始、暂停、结算 */
+#panel{display:none}
+.menu #panel{display:block}.menu #ctrl{display:none}
+#panel h2{font:400 34px/1.15 "ZCOOL KuaiLe","Noto Sans SC",sans-serif;margin:6px 0 6px}
+#panel p{margin:0 0 12px;max-width:44em}
+#how{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 26px}
+#how li{font-size:15px}
+#how b{color:var(--note)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row label{flex:1 1 130px;position:relative;cursor:pointer}
+.row input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.row label span{display:block;background:#0003;border-radius:12px;padding:8px 12px;font-weight:700;line-height:1.3;border:3px solid transparent}
+.row label small{display:block;font-weight:500;font-size:13px}
+.row input:checked+span{background:var(--paper);color:var(--ink)}
+.row input:focus-visible+span{border-color:var(--ink);outline:3px solid #fff}
+.go{flex:1 1 180px;min-height:60px;border-radius:14px;background:var(--note);color:var(--ink);font-weight:900;font-size:20px;box-shadow:0 5px 0 var(--ink)}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+.go.alt{background:var(--paper);font-size:16px;flex:.5 1 110px}
+#help{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 32px}
+#help b{display:block;font-size:17px;color:var(--note)}
+#help span{display:block;font-size:15px;line-height:1.5}
+#help span+span{font-weight:700}
+#panel h2:focus{outline:0}
+#lens{margin-top:8px}#lens label{flex:1 1 0}#lens span{text-align:center;padding:7px 4px}
+.star{width:20px;height:20px;fill:#0000;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;opacity:.6}
+.star.on{fill:#ffc928;stroke:#1f1a2b;opacity:1}
+#lvs em{display:block;height:22px;font-style:normal;line-height:0;margin-top:3px}
+#got{list-style:none;display:flex;gap:10px 22px;margin:4px 0 10px;padding:0;font-size:15px;font-weight:700;text-align:center}
+#got li{opacity:.75}#got li.on{opacity:1}
+#got .star{display:block;width:54px;height:54px;margin:0 auto 2px;stroke-width:1.4}
+#goal,#keys{font-size:14px;margin:12px 0 0!important}
+#nums{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0 0 14px;padding:0;list-style:none;font-size:14px}
+#nums b{display:block;font-size:30px;line-height:1.1;color:var(--note);font-weight:900}
+@media(max-width:480px){#keys{display:none}#lvs{flex-wrap:nowrap;gap:6px}#lvs label{flex:1 1 0}#lvs span{text-align:center;padding:9px 2px}#lvs small{display:none}#panel p{margin-bottom:8px}#how{gap:1px;margin-bottom:8px}#how li{font-size:14px}#title{padding-top:10px}.menu #vpn{height:58px}#lvs em{margin-top:1px}#got{justify-content:space-around}.menu #desk{padding-top:6px}#hud .wrap{gap:10px}#hud button{padding:0 10px}.wrap{padding-inline:12px}.slot b{font-size:13px}.slot{padding-inline:5px}.box{padding:4px calc(9% + 4px) 8px 5px;background:linear-gradient(90deg,var(--c) 91%,var(--d) 91%)}.slot.goose{padding-left:38px}.slot.goose svg{width:32px;left:-1px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="game" class="menu">
+  <header id="hud" hidden><div class="wrap">
+    <div id="clock"><span id="left"></span><small id="day"></small></div>
+    <div id="prog"><p id="count"></p><div><i id="bar"></i></div></div>
+    <button id="snd" aria-pressed="true">声音开</button><button id="pause">暂停</button>
+  </div></header>
+
+  <main id="stage">
+    <svg id="stars" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" fill="#fff" aria-hidden="true"></svg>
+    <div id="orb"></div>
+    <svg id="land" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <g fill="#fff" opacity=".55" transform="translate(0 70)"><path d="M120 120q10-34 44-26 18-34 56-14 40-8 44 40z"/><path d="M820 80q8-26 36-20 20-26 48-6 32-4 34 26z"/><path d="M520 170q8-20 30-15 14-20 38-5 26-3 28 20z"/></g>
+      <path d="M0 360q160-26 330-10t380-12 490 14v148H0z" fill="#7fb58d"/>
+      <g fill="#5d8f86"><path d="M60 356v-52h16l14-46 14 46h16v52z"/><path d="M128 356v-26l20-14 20 14v26zM174 356v-20l18-12 18 12v20z"/><path d="M1120 354v-34l22-16 22 16v34zM1172 354v-26l18-12 18 12v26z"/></g>
+      <g fill="#5a9a72"><ellipse cx="470" cy="322" rx="11" ry="34"/><ellipse cx="500" cy="318" rx="12" ry="38"/><ellipse cx="531" cy="322" rx="11" ry="34"/><ellipse cx="690" cy="318" rx="11" ry="34"/><ellipse cx="720" cy="314" rx="12" ry="38"/></g>
+      <g transform="translate(196 0)"><path d="M838 356l14-108h44l14 108z" fill="#f2e2c4"/><path d="M880 248h16l14 108h-22z" fill="#c9a988"/><path d="M846 250q28-46 56 0z" fill="#8a3b2e"/><path d="M864 356v-28q10-12 20 0v28z" fill="#5b2c28"/>
+      <g id="blades"><circle cx="874" cy="240" r="98" fill="none"/><g fill="#fff6df" stroke="#5b2c28" stroke-width="3"><path d="M871 240V146h20v78zM877 240v94h-20v-78zM874 237h94v20h-78zM874 243h-94v-20h78z"/></g></g></g>
+      <path d="M0 396q300-22 620-8t580-6v118H0z" fill="#4f9560"/><path d="M0 452q400-14 1200 0v48H0z" fill="#3b7a50"/>
+    </svg>
+    <div id="shade"></div>
+    <h1 id="title">仿真保卫战</h1>
+    <div id="srvs" class="wrap"></div>
+    <div id="side" class="wrap"><div>
+      <svg viewBox="0 0 60 44" aria-hidden="true"><path d="M4 44V14Q4 4 14 4h32q10 0 10 10v30z" fill="#a06bb5"/><path d="M48 4q8 1 8 10v30h-8z" fill="#7d4a93"/><g id="shades"><path d="M6 17h42M9 17h16v6q-1 6-8 6t-8-6zM30 17h16v6q-1 6-8 6t-8-6z" fill="#1f1a2b" stroke="#1f1a2b" stroke-width="3" stroke-linejoin="round"/><path d="M13 20h5M34 20h5" stroke="#fff" stroke-width="2"/><path d="M22 36q6 4 11-1" stroke="#1f1a2b" stroke-width="3" fill="none" stroke-linecap="round"/></g><g id="angry" fill="none" stroke="#1f1a2b" stroke-width="4" stroke-linecap="round"><path d="M12 15l11 5M44 15l-11 5M18 37q9-8 19 0"/><path d="M19 25v1M37 25v1" stroke-width="6"/></g></svg>
+      <button class="slot" data-i="6"><i></i><b></b><span></span></button>
+      <p id="sus"><span></span><u><i></i></u></p>
+    </div></div>
+    <div id="air"></div>
+  </main>
+
+  <section id="vpn" aria-label="VPN 连接"><div class="wrap">
+    <div class="rope l"><i></i></div><div class="rope r"><i></i></div>
+    <button id="plug"></button>
+    <div id="mfa"><span id="code"></span><button data-i="0"></button><button data-i="1"></button><button data-i="2"></button></div>
+  </div><div id="grace"></div></section>
+
+  <section id="desk"><div class="wrap">
+    <div id="ctrl">
+      <p id="say" role="status"></p>
+      <div id="tools">
+        <button id="save">存盘<small></small></button>
+        <button id="mode" aria-pressed="false"></button>
+        <button id="coffee">喝咖啡<small></small></button>
+      </div>
+      <div id="queue" aria-label="待提交的仿真"></div>
+    </div>
+    <div id="panel"></div>
+  </div></section>
+</div>
+
+<script id="core">
+// 规则部分：不碰页面，S 是可以直接存成 JSON 的状态
+const Core=(()=>{
+const SRV=[{n:'快快',v:1.35},{n:'稳稳',v:1},{n:'老古董',v:.75},{n:'隔壁老师',v:2}]; // 第 4 台只有一个位置（下标 6），用久了会被发现
+const LV=[
+ {n:'会议摘要',d:'任务少，鹅也少',jobs:12,k:1.3,m:1,cups:3},
+ {n:'期刊返修',d:'正常的一周',jobs:15,k:1,m:1.02,cups:3},
+ {n:'流片前夜',d:'什么都赶在一起',jobs:17,k:.76,m:1.17,cups:2}];
+// 时长：T 秒，w 是单个任务长短的倍数，j 是任务个数的倍数，cups 是咖啡增减
+const LEN=[{n:'1 分半',T:90,w:.66,j:.6,cups:-1},{n:'2 分钟',T:120,w:.85,j:.72,cups:0},{n:'3 分钟',T:180,w:1,j:1,cups:0}];
+// 第二颗星：至少提前多少小时，行是关卡，列是时长
+const GOAL=[[8,14,25],[6,10,18],[3,5,8]];
+const FULL=180,HOUR=3,GRACE=8;
+const POOL=[['典型角相噪',34],['慢角 −40°',42],['快角 125°',42],['温度扫描',36],['调谐范围',30],['起振时间',22],['电源推频',26],['蒙卡 200 次',72,1],['电感电磁场',60,1],['后仿相噪',66,1],['VerilogA',48,1],['瞬态噪声',54],['偏置噪声',28],['电容阵列',32],['负载扫描',30],['幅度检查',20],['电源抑制',26],['封装寄生',46]];
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function make(lv,len=2){
+ const L=LV[lv],N=LEN[len],T=N.T,cnt=Math.round(L.jobs*N.j),must=shuffle(POOL.filter(p=>p[2])).slice(0,Math.max(2,Math.round(cnt/3.6))),rest=shuffle(POOL.filter(p=>!p[2])).slice(0,cnt-must.length);
+ return {ver:3,lv,len,T,t:0,over:null,sel:0,fast:false,cups:L.cups+N.cups,slow:0,saveCd:0,seq:cnt,
+  jobs:shuffle([...must,...rest]).map((p,i)=>({id:i,n:p[0],w:Math.round(p[1]*L.m*N.w),p:0,ck:0,st:'q',fast:false,big:!!p[2]})),
+  slots:[0,0,1,1,2,2,3].map(s=>({s,job:null,goose:0,taps:0,stuck:0,at:0})),
+  disk:[0,0,0,0],clean:[0,0,0,0],mem:[0,0,0,0],sus:0,banned:false,freeze:0,fly:[],vpn:{on:true,left:0,need:0,kind:'plug',code:0,opts:[]},
+  next:{vpn:rnd(20,26)*L.k,goose:9*L.k,stuck:rnd(16,22)*L.k,rev:T*rnd(.38,.5),mem:rnd(24,34)*L.k},ev:[],
+  st:{geese:0,vpn:0,killed:0,stuck:0,bounced:0,clean:0}};
+}
+const job=(S,id)=>S.jobs.find(j=>j.id===id);
+const queued=S=>S.jobs.filter(j=>j.st==='q');
+const doneN=S=>S.jobs.filter(j=>j.st==='done').length;
+function selected(S){const q=queued(S);return q.find(j=>j.id===S.sel)||q[0]||null}
+// 吃内存的仿真遇上内存被占，会停住
+function starved(S,s){return s.job!==null&&S.mem[s.s]>0&&job(S,s.job).big}
+function tapSlot(S,i){
+ if(S.over)return;const s=S.slots[i];
+ if(!S.vpn.on)return S.ev.push(['novpn']);
+ if(s.goose>0){s.taps--;if(s.taps<=0){s.goose=0;S.st.geese++;S.ev.push(['shoo'])}else S.ev.push(['tap']);return}
+ if(i===6&&S.banned)return S.ev.push(['banned']);
+ if(s.job===null){const j=selected(S);if(!j)return S.ev.push(['noq']);if(j.big&&S.mem[s.s]>0)return S.ev.push(['nomem',j.n]);j.st='run';s.at=S.t;j.fast=S.fast&&!j.once;s.job=j.id;s.stuck=0;const q=queued(S);S.sel=q.length?q[0].id:-1;return S.ev.push(['submit',j.n])}
+ if(s.stuck>0){s.stuck--;if(!s.stuck){S.st.stuck++;S.ev.push(['conv'])}else S.ev.push(['tap']);return}
+ if((i===6&&S.t-s.at>.8)||starved(S,s)){const j=job(S,s.job);j.ck=j.p;j.st='q';s.job=null;S.sel=j.id;S.ev.push([i===6?'sneak':'back',j.n])}
+}
+function tapFly(S,id){const k=S.fly.findIndex(f=>f.id===id);if(k<0)return;S.fly.splice(k,1);S.st.geese++;S.ev.push(['shoo'])}
+function tapVpn(S,i){
+ const v=S.vpn;if(v.on||S.over)return;
+ if(v.kind==='code'){if(v.opts[i]!==v.code){v.left=Math.max(.3,v.left-1.5);return S.ev.push(['wrong'])}v.need=0}else v.need--;
+ if(v.need<=0){v.on=true;S.st.vpn++;S.next.vpn=rnd(22,34)*LV[S.lv].k;S.ev.push(['vpnok'])}else S.ev.push(['tap']);
+}
+function clean(S,s){if(S.over)return;if(!S.vpn.on)return S.ev.push(['novpn']);if(S.clean[s]>0||S.disk[s]<.15)return;S.clean[s]=1.5;S.st.clean++;S.ev.push(['clean'])}
+function save(S){if(S.over||S.saveCd>0)return;if(!S.vpn.on)return S.ev.push(['novpn']);S.saveCd=14;for(const s of S.slots)if(s.job!==null){const j=job(S,s.job);j.ck=j.p}S.ev.push(['save'])}
+function coffee(S){if(S.over||!S.cups||S.slow>0)return;S.cups--;S.slow=9;S.ev.push(['coffee'])}
+function step(S,dt){
+ if(S.over)return;const L=LV[S.lv],w=dt*(S.slow>0?.5:1),v=S.vpn;
+ S.slow=Math.max(0,S.slow-dt);S.saveCd=Math.max(0,S.saveCd-dt);S.t+=w;
+ for(let s=0;s<3;s++)if(S.clean[s]>0){S.clean[s]-=dt;if(S.clean[s]<=0){S.clean[s]=0;S.disk[s]=0}}
+ S.slots.forEach(s=>{
+  if(s.goose>0){s.goose-=w;if(s.goose<=0){s.goose=0;S.ev.push(['left'])}}
+  if(s.job===null||s.stuck||S.freeze>0||starved(S,s)||S.clean[s.s]>0||S.disk[s.s]>=1)return;
+  const j=job(S,s.job);j.p+=dt*SRV[s.s].v*(j.fast?2:1);
+  const was=S.disk[s.s];if(s.s<3)S.disk[s.s]=Math.min(1,was+dt/(L.k*78));if(was<1&&S.disk[s.s]>=1)S.ev.push(['full',SRV[s.s].n]);
+  if(j.p>=j.w){s.job=null;if(j.fast&&Math.random()<.4){j.p=j.ck=0;j.fast=false;j.once=true;j.st='q';S.st.bounced++;S.ev.push(['bounce',j.n])}else{j.st='done';S.ev.push(['done',j.n])}}
+ });
+ // 内存被别人占
+ S.freeze=Math.max(0,S.freeze-w);for(let s=0;s<3;s++)if(S.mem[s]>0){S.mem[s]-=w;if(S.mem[s]<=0){S.mem[s]=0;S.ev.push(['memok',SRV[s].n])}}
+ S.next.mem-=w;if(S.next.mem<=0){S.next.mem=rnd(22,36)*L.k;const e=[0,1,2].filter(s=>!S.mem[s]);if(e.length){const s=pick(e);S.mem[s]=rnd(13,19);S.ev.push(['mem',SRV[s].n])}}
+ // 隔壁老师：用着就涨疑心，越高越容易被发现；不用会慢慢消
+ const x=S.slots[6];
+ if(x.job!==null){const was=S.sus;S.sus=Math.min(1,S.sus+w/22);if(was<.5&&S.sus>=.5)S.ev.push(['sus']);
+  if(Math.random()<w*.25*S.sus**3){const j=job(S,x.job);j.p=j.ck;j.st='q';x.job=null;x.stuck=0;S.banned=true;S.freeze=10;S.ev.push(['caught'])}}
+ else S.sus=Math.max(0,S.sus-w/30);
+ // VPN
+ if(v.on){S.next.vpn-=w;if(S.next.vpn<=0){v.on=false;v.left=GRACE;v.kind=Math.random()<.35?'code':'plug';v.need=5;
+   if(v.kind==='code'){const o=new Set;while(o.size<3)o.add(Math.floor(rnd(10,100)));v.opts=[...o];v.code=pick(v.opts)}S.ev.push(['vpn'])}}
+ else if(v.left>0){v.left-=w;if(v.left<=0){v.left=0;let n=0;for(const s of S.slots)if(s.job!==null){const j=job(S,s.job);j.p=j.ck;j.st='q';s.job=null;s.stuck=0;n++}S.st.killed+=n;S.ev.push(['kill',n])}}
+ // 鹅
+ S.next.goose-=w;if(S.next.goose<=0){S.next.goose=rnd(4.5,9)*L.k;
+  const e=S.slots.map((s,i)=>i).filter(i=>i<6&&S.slots[i].job===null&&!S.slots[i].goose&&!S.fly.some(f=>f.i===i));
+  const i=e.length?pick(e):Math.floor(rnd(0,6));if(!S.fly.some(f=>f.i===i))S.fly.push({id:S.seq++,i,left:6.5,side:Math.random()<.5?0:1})}
+ S.fly=S.fly.filter(f=>{f.left-=w;if(f.left>0)return true;const s=S.slots[f.i];if(s.job===null&&!s.goose){s.goose=16;s.taps=3;S.ev.push(['sit'])}return false});
+ // 不收敛
+ S.next.stuck-=w;if(S.next.stuck<=0){S.next.stuck=rnd(12,21)*L.k;const r=S.slots.filter(s=>s.job!==null&&!s.stuck&&!starved(S,s));if(r.length){const s=pick(r);s.stuck=3;S.ev.push(['stuck',job(S,s.job).n])}}
+ // 审稿人二
+ if(S.next.rev&&S.t>S.next.rev){S.next.rev=0;S.jobs.push({id:S.seq++,n:'审稿人加的',w:40,p:0,ck:0,st:'q',fast:false,extra:true});S.ev.push(['rev'])}
+ if(S.jobs.every(j=>j.st==='done')){S.over='win';S.ev.push(['win'])}
+ else if(S.t>=S.T){S.t=S.T;S.over='lose';S.ev.push(['lose'])}
+}
+const early=S=>Math.floor((S.T-S.t)/HOUR);
+// 三颗星：跑完、提前、零事故。没跑完一颗也没有
+const stars=S=>S.over!=='win'?[false,false,false]:[true,early(S)>=GOAL[S.lv][S.len],!S.st.killed&&!S.banned];
+return {starved,early,stars,SRV,LV,LEN,GOAL,FULL,HOUR,GRACE,make,step,tapSlot,tapFly,tapVpn,clean,save,coffee,selected,queued,doneN,job};
+})();
+</script>
+<script>
+{
+const $=id=>document.getElementById(id),C=Core,game=$('game');
+let S=null,playing=false,view='start',lv=1,snd=true,last=0,ac=null,qKey='',el={};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('simdef-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('simdef-'+k,JSON.stringify(v))}catch{}}};
+let best=store.get('best',{}),got=store.get('stars',{}),len=store.get('len',1),fresh=false;
+for(const k of ['0','1','2'])if(k in best){best[k+'-2']??=best[k];got[k]??=1;delete best[k]} // 旧版只有 3 分钟，记录搬过来
+if(!C.LEN[len])len=1;lv=store.get('lv',1);snd=store.get('snd',true);
+const put=(e,p,v)=>{if(e['_'+p]!==v){e['_'+p]=v;e[p]=v}};
+const cls=(e,c,on)=>e.classList.toggle(c,!!on);
+
+// 画
+const goose=`<svg viewBox="0 0 66 56" aria-hidden="true"><path d="M10 34q-8-4-9-9 9 1 14 4 10-5 22-2 8 2 11-3l4-9q2-8 9-8 6 1 5 8-1 5-5 8l-6 11q-6 13-24 12-15-1-21-12z" fill="#fff" stroke="#1f1a2b" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 38q8 9 22 8 14-1 19-12 2 14-15 16-18 1-26-12z" fill="#c7d6de"/><path d="M65 13l-1 6-5-1 1-7z" fill="#f07b2a" stroke="#1f1a2b" stroke-width="2" transform="translate(1 0)"/><circle cx="59" cy="12" r="1.9" fill="#1f1a2b"/><path class="w" d="M18 32Q14 8 28 2q10 14 12 30-10 6-22 0z" fill="#e4edf1" stroke="#1f1a2b" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+const sit=`<svg viewBox="0 0 44 54" aria-hidden="true"><path d="M2 54q-2-18 14-19 5-1 6-9l1-12q1-10 10-10 9 1 8 10-1 6-5 8l2 14q2 12-4 18z" fill="#fff" stroke="#1f1a2b" stroke-width="2.5"/><path d="M40 11l5 4-6 4z" fill="#f07b2a" stroke="#1f1a2b" stroke-width="2"/><circle cx="34" cy="12" r="2.2" fill="#1f1a2b"/><path d="M29 7l8 2" stroke="#1f1a2b" stroke-width="2.4" stroke-linecap="round"/><path d="M8 54q0-12 12-12" fill="none" stroke="#9fb3bd" stroke-width="3"/></svg>`;
+const head=i=>`<svg class="head" viewBox="0 0 120 52" aria-hidden="true"><path d="${['M60 18V6M60 6l8-5','M34 18V8M86 18V8','M60 18q-2-8 6-10t4-8'][i]}" stroke="#1f1a2b" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M0 52V28q0-12 12-12h96q12 0 12 12v24z" fill="var(--c)"/><path d="M103 16h5q12 0 12 12v24h-17z" fill="var(--d)"/><path d="M8 27q1-6 8-6h62" stroke="#fff" stroke-opacity=".55" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g class="e"></g></svg>`;
+const EYE={ok:'<circle cx="36" cy="37" r="8" fill="#fff"/><circle cx="68" cy="37" r="8" fill="#fff"/><circle cx="38" cy="38" r="4" fill="#1f1a2b"/><circle cx="70" cy="38" r="4" fill="#1f1a2b"/><path d="M47 45q5 5 10 0" stroke="#1f1a2b" stroke-width="3" fill="none" stroke-linecap="round"/>',
+ zz:'<path d="M28 38q8 6 16 0M60 38q8 6 16 0" stroke="#1f1a2b" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="52" cy="46" r="3" fill="#1f1a2b"/>',
+ bad:'<path d="M29 31l12 6-12 6M75 31l-12 6 12 6" stroke="#1f1a2b" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 47q3-5 7 0t7 0" stroke="#1f1a2b" stroke-width="3" fill="none"/>',
+ full:'<circle cx="36" cy="36" r="9" fill="#fff"/><circle cx="68" cy="36" r="9" fill="#fff"/><circle cx="36" cy="36" r="2.5" fill="#1f1a2b"/><circle cx="68" cy="36" r="2.5" fill="#1f1a2b"/><ellipse cx="52" cy="46" rx="5" ry="4" fill="#1f1a2b"/>'};
+$('srvs').innerHTML=C.SRV.slice(0,3).map((s,i)=>`<div class="srv">${head(i)}<div class="box"><h2>${s.n} ×${s.v}</h2>${[0,1].map(k=>`<button class="slot" data-i="${i*2+k}"><i></i><b></b><span></span></button>`).join('')}<button class="disk" data-s="${i}"><span></span><u><i></i></u></button></div><svg viewBox="0 0 120 12" aria-hidden="true"><path d="M18 0h22v7q0 5-5 5H14q-4 0-2-5zM76 0h22l6 7q2 5-2 5H81q-5 0-5-5z" fill="#1f1a2b"/></svg></div>`).join('');
+{let r=7,h='';const n=()=>(r=r*16807%2147483647)/2147483647;for(let i=0;i<70;i++)h+=`<circle cx="${(n()*400).toFixed(1)}" cy="${(n()*190).toFixed(1)}" r="${(.4+n()*.8).toFixed(1)}"/>`;$('stars').innerHTML=h}
+el.srv=[...document.querySelectorAll('.srv')];el.slot=[...document.querySelectorAll('.slot')];el.disk=[...document.querySelectorAll('.disk')];
+el.h2=el.srv.map(s=>s.querySelector('h2'));el.eye=el.srv.map(s=>s.querySelector('.e'));
+
+// 天色：小时 → 上色、下色、暗度
+const SKY=[[0,'26,31,78','71,64,122',.38],[5,'44,52,110','190,110,130',.3],[7,'126,176,220','255,205,160',.06],[10,'127,203,230','251,233,183',0],[16,'127,203,230','251,233,183',0],[18.5,'226,92,72','255,196,120',.08],[21,'52,44,104','160,84,120',.28],[24,'26,31,78','71,64,122',.38]];
+function sky(t){
+ const h=(12+t/C.HOUR)%24;let i=0;while(h>=SKY[i+1][0])i++;
+ const a=SKY[i],b=SKY[i+1],f=(h-a[0])/(b[0]-a[0]),mix=k=>{const p=a[k].split(','),q=b[k].split(',');return'rgb('+p.map((x,n)=>Math.round(+x+(q[n]-x)*f)).join(',')+')'};
+ const st=game.style;st.setProperty('--sky1',mix(1));st.setProperty('--sky2',mix(2));st.setProperty('--dim',(a[3]+(b[3]-a[3])*f).toFixed(3));
+ const day=h>=6&&h<19.5,u=day?(h-6)/13.5:((h+24-19.5)%24)/10.5,o=$('orb');cls(o,'moon',!day);o.style.left=6+u*88+'%';o.style.top=58-Math.sin(u*Math.PI)*46+'%';
+}
+const hrs=w=>Math.max(1,Math.round(w/C.HOUR))+' 小时';
+
+function render(){
+ const L=S.T-S.t,off=C.FULL-S.T,h=Math.floor(L/C.HOUR),m=Math.floor(L/C.HOUR*60%60),now=12+(off+S.t)/C.HOUR;
+ put($('left'),'textContent',`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
+ put($('day'),'textContent',S.over==='lose'?'周日 23:59':['周五','周六','周日'][Math.min(2,Math.floor(now/24))]+' '+String(Math.floor(now%24)).padStart(2,'0')+' 点');
+ cls($('clock'),'hot',L<S.T*.2);
+ const d=C.doneN(S),n=S.jobs.length;put($('count'),'textContent',`跑完 ${d} / ${n}`);
+ $('bar').style.width=S.jobs.reduce((a,j)=>a+(j.st==='done'?j.w:0),0)/S.jobs.reduce((a,j)=>a+j.w,0)*100+'%';
+ sky(off+S.t);
+ S.slots.forEach((s,i)=>{
+  const b=el.slot[i],[bar,nm,tx]=[b.children[0],b.querySelector('b'),b.querySelector('span')];
+  const j=s.job===null?null:C.job(S,s.job),starve=C.starved(S,s),halt=j&&(S.freeze>0||starve||S.disk[s.s]>=1||S.clean[s.s]>0),sel=C.selected(S);
+  cls(b,'free',!j&&!s.goose);cls(b,'goose',s.goose>0);cls(b,'stuck',j&&s.stuck);cls(b,'fast',j&&j.fast);cls(b,'halt',halt);
+  if(s.goose>0&&!b.g){b.insertAdjacentHTML('beforeend',sit);b.g=1}else if(!(s.goose>0)&&b.g){b.querySelector('svg').remove();b.g=0}
+  bar.style.transform=`scaleX(${j?Math.min(1,j.p/j.w):0})`;
+  let a,t;
+  if(i===6&&S.banned){a='用不了了';t='已被隔壁老师发现'}else
+  if(s.goose>0){a='被占了';t=`点 ${s.taps} 下`}
+  else if(!j){a=i===6?'隔壁老师的宝贝':'空位';t=sel&&sel.big&&S.mem[s.s]>0?'内存不够':i===6?'偷偷提交，快一倍':'点我提交'}
+  else{a=j.n;t=s.stuck?`不收敛 点 ${s.stuck} 下`:halt?(S.freeze>0?'冻结 '+Math.ceil(S.freeze)+' 秒':starve?'点我撤回':S.clean[s.s]>0?'清理中':'磁盘满了'):'还要 '+hrs((j.w-j.p)/C.SRV[s.s].v/(j.fast?2:1))+(i===6?'，点我撤回':'')}
+  put(nm,'textContent',a);put(tx,'textContent',t);
+ });
+ for(let s=0;s<3;s++){
+  const k=S.disk[s],b=el.disk[s];cls(b,'warn',k>.75);put(b.querySelector('span'),'textContent',S.clean[s]>0?'清理中':k>=1?'满了，点我':'磁盘 '+Math.round(k*100)+'%');b.querySelector('i').style.transform=`scaleX(${k})`;
+  cls(el.h2[s],'mem',S.mem[s]>0);put(el.h2[s],'textContent',S.mem[s]>0?`内存满 ${Math.ceil(S.mem[s])} 秒`:`${C.SRV[s].n} ×${C.SRV[s].v}`);
+  const bad=S.slots.some(x=>x.s===s&&x.job!==null&&x.stuck);cls(el.srv[s],'bad',bad&&S.vpn.on);
+  put(el.eye[s],'innerHTML',EYE[!S.vpn.on?'zz':k>=1||S.mem[s]>0?'full':bad?'bad':'ok']);
+ }
+ cls(game,'ban',S.banned);cls(game,'cold',S.freeze>0);
+ {const u=$('sus');cls(u,'hot',S.sus>.5);put(u.firstChild,'textContent',S.banned?'已禁用':`起疑 ${Math.round(S.sus*100)}%`);u.querySelector('i').style.transform=`scaleX(${S.banned?1:S.sus})`}
+ // 飞来的鹅
+ const air=$('air'),box=air.getBoundingClientRect(),seen={};
+ for(const f of S.fly){let e=air.querySelector(`[data-id="${f.id}"]`);
+  if(!e){e=document.createElement('button');e.className='fly';e.dataset.id=f.id;e.setAttribute('aria-label','赶走飞来的鹅');e.innerHTML=goose;air.append(e)}
+  const r=el.slot[f.i].getBoundingClientRect(),u=1-f.left/6.5,x1=r.left+r.width/2-box.left,y1=r.top+20-box.top,x0=f.side?box.width+40:-40,y0=30;
+  const x=x0+(x1-x0)*u,y=y0+(y1-y0)*u*u-Math.sin(u*9)*8;e.style.transform=`translate(${x}px,${y}px)`;e.firstChild.style.transform=f.side?'scaleX(-1)':'';seen[f.id]=1}
+ for(const e of [...air.children])if(!seen[e.dataset.id])e.remove();
+ // VPN
+ const v=S.vpn,vp=$('vpn');cls(vp,'off',!v.on);cls(vp,'code',!v.on&&v.kind==='code');
+ const gap=v.on?0:v.kind==='code'?34:v.need*8;vp.querySelector('.l').style.transform=`translateX(${-gap}px)`;vp.querySelector('.r').style.transform=`translateX(${gap}px)`;
+ put($('plug'),'textContent',v.on?'VPN 已连接':`VPN 断了！点 ${v.need} 下`);
+ if(v.kind==='code'){put($('code'),'textContent','验证码 '+v.code);document.querySelectorAll('#mfa button').forEach((b,i)=>put(b,'textContent',String(v.opts[i]??'')))}
+ $('grace').style.transform=`scaleX(${v.on?0:v.left/C.GRACE})`;
+ // 工具
+ put($('save').lastChild,'textContent',S.saveCd>0?Math.ceil(S.saveCd)+' 秒后可用':'断线不丢进度');put($('save'),'disabled',S.saveCd>0);
+ put($('mode'),'innerHTML',S.fast?'放宽精度<small>快一倍，四成被退</small>':'认真仿真<small>点我可放宽精度</small>');$('mode').setAttribute('aria-pressed',S.fast);
+ put($('coffee').lastChild,'textContent',S.slow>0?'时间变慢中':`慢动作，剩 ${S.cups}`);put($('coffee'),'disabled',!S.cups||S.slow>0);
+ // 便签
+ const q=C.queued(S),sel=C.selected(S),key=q.map(j=>j.id+':'+Math.round(j.p)).join()+'|'+(sel?sel.id:'');
+ if(key!==qKey){qKey=key;const x=$('queue').scrollLeft;$('queue').innerHTML=q.map(j=>`<button class="note${j===sel?' sel':''}${j.extra||j.once?' new':''}" data-id="${j.id}" aria-pressed="${j===sel}"><b>${j.n}</b>${hrs(j.w-j.p)}${j.big||j.once?`<em>${[j.big?'吃内存':'',j.once?'返工':''].filter(Boolean).join(' ')}</em>`:''}${j.p?`<i><u style="width:${j.p/j.w*100}%"></u></i>`:''}</button>`).join('')||'<span id="empty">便签都贴完了，守住正在跑的这些。</span>';$('queue').scrollLeft=x}
+}
+
+// 台词
+const any=a=>a[Math.floor(Math.random()*a.length)];
+const SAY={
+ submit:n=>any([`“${n}”已提交。现在可以假装在休息。`,`“${n}”开跑。请勿盯着进度条，它会害羞。`,`“${n}”上去了，名额暂时是你的。`]),
+ done:n=>any([`“${n}”跑完了，曲线居然和手算差不多！`,`“${n}”完成。先别告诉导师，会加任务。`,`“${n}”收工，图存成了 final_final2.png。`]),
+ bounce:n=>`“${n}”被退回：“曲线怎么有棱角？”得老老实实重跑。`,
+ vpn:()=>S.vpn.kind==='code'?'VPN 要重新登录！点和验证码一样的数字。':'VPN 断了！快把插头推回去，服务器只等你几秒。',
+ vpnok:()=>any(['接上了，进程都还活着。','VPN 恢复，刚才什么都没发生。']),
+ kill:n=>n?`太晚了，服务器清掉了你的 ${n} 个仿真，只剩上次存盘的进度。接好 VPN 重新提交。`:'会话被清掉了，好在当时没在跑。',
+ novpn:()=>'VPN 断着呢，先插回去。',wrong:()=>'验证码不对，再看一眼。',noq:()=>'没有要提交的仿真了。',
+ sit:()=>'隔壁组的鹅坐下了：“我就跑一个小的。”点三下请它走。',
+ shoo:()=>any(['鹅：“嘎，那我晚点再来。”','你发了一封非常客气的邮件，鹅走了。','鹅去找别的服务器了。']),
+ left:()=>'鹅跑完了自己的仿真，把名额还回来了。',
+ stuck:n=>`“${n}”不收敛！点三下，换个初值试试。`,conv:()=>any(['收敛了，别问为什么。','改了初值，它又愿意算了。']),
+ full:n=>`${n}的磁盘满了，两个仿真都停着，点磁盘条清理。`,clean:()=>'删掉一堆叫 test、test2、test_new 的文件夹。',
+ save:()=>'已存盘。断线也只退回到这里。',coffee:()=>'咖啡下肚，时间变慢，仿真照跑。',
+ mem:n=>any([`${n}的内存被别人的仿真吃光了，吃内存的先换一台。`,`有人在${n}上开了 200 个波形窗口，内存没了。`]),memok:n=>`${n}的内存空出来了。`,nomem:n=>`“${n}”太吃内存，这台现在跑不动，换一台或换一张便签。`,back:n=>`“${n}”撤回来了，进度还在，找台有内存的接着跑。`,
+ sneak:n=>`“${n}”悄悄撤回，进度还在，当什么都没发生过。`,sus:()=>'隔壁老师：“咦，我的服务器今天怎么有点慢？”要不要撤？',caught:()=>'被发现了！隔壁老师抄送了你的导师，所有仿真冻结 10 秒，那台再也不能用。',banned:()=>'门已经锁了，隔壁老师还在看着你。',
+ rev:()=>'审稿人二：“工作有趣，请再补一个仿真。”便签多了一张。',tap:()=>null,win:()=>null,lose:()=>null};
+const TONE={submit:[330,440],done:[523,659,784],bounce:[300,220],vpn:[220,160,220,160],vpnok:[392,587],kill:[200,150,100],novpn:[150],wrong:[150],sit:[260,200],shoo:[420,300],stuck:[180,190,180],conv:[350,470],full:[170,130],clean:[500,400,600],save:[600,800],coffee:[262,330,392],rev:[247,233],mem:[196,165],memok:[392,494],nomem:[150],back:[350,300],sneak:[330,262],sus:[233,247,233],caught:[330,247,185,139],banned:[150],tap:[480],win:[523,659,784,1047],lose:[330,262,196]};
+function beep(n){if(!snd)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();let t=ac.currentTime;for(const f of TONE[n]||[]){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.13);t+=.085}}catch{}}
+function drain(){for(const [k,a] of S.ev.splice(0)){const s=SAY[k]&&SAY[k](a);if(s)put($('say'),'textContent',s);beep(k);if(k==='win'||k==='lose')finish()}}
+
+// 面板
+const HELP=[
+ ['仿真','芯片造出来之前，先让电脑算一遍它能不能正常工作。一个仿真常常要跑几小时。','选一张便签，再点服务器上的空位。长的先交，短的留着填空。'],
+ ['服务器和名额','仿真要在学校的大电脑上跑，大家共用，位置有限。名字后面的数字是速度，越大越快。','三台一共六个位置，别让它们空着。'],
+ ['鹅','也想用服务器的隔壁组同学。','飞着时点一下就走，坐下了要点三下。只抢空位。'],
+ ['VPN','在家连学校服务器用的专线。一断，学校会把你正在跑的仿真全关掉。','马上点插头，或点和验证码一样的数字。'],
+ ['存盘','把算到一半的进度记下来。','有空就点。断线超时后，仿真从上次存盘的地方接着跑。'],
+ ['不收敛','电脑反复试算，怎么都得不出稳定的答案，就卡住了。','点它三下，换个起点重新算。'],
+ ['磁盘满','仿真会生成很多大文件，把硬盘塞满。','点那台服务器下面的磁盘条清理，不必等到满。'],
+ ['内存满','内存是电脑干活时的桌面，被别人占满了就摊不开大活。','标着“吃内存”的便签换一台跑，别的照常。'],
+ ['放宽精度','算得粗一点会快很多，但结果可能不可信。','快一倍，四成机会被退回重跑。时间不够时再赌。'],
+ ['隔壁老师的宝贝','别的老师的好机器，同组能用，但用多了会被发现。','快，但“起疑”会涨。涨高了就点一下撤回，被抓会冻结所有仿真 10 秒，那台再也不能用。'],
+ ['审稿人二','论文发表前要请同行挑毛病，“二号审稿人”是出了名爱加要求的那位。','中途会多一张便签，留点时间给它。'],
+ ['咖啡','科研人员的燃料。','喝了以后时间变慢，仿真照常跑，忙不过来时用。']];
+let back='start';
+const star=on=>`<svg class="star${on?' on':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.2 4.8 1.4 6.9L12 17.7l-6.2 3.5 1.4-6.9L2 9.5l7-.9z"/></svg>`;
+const radios=(name,list,cur)=>list.map((h,i)=>`<label><input type="radio" name="${name}" id="${name}${i}" value="${i}"${i===cur?' checked':''}><span>${h}</span></label>`).join('');
+const levels=()=>`<div class="row" id="lvs" role="radiogroup" aria-label="选关卡">${radios('lv',C.LV.map((l,i)=>`${l.n}<small>${l.d}</small><em aria-label="已得 ${got[i]||0} 颗星">${[1,2,3].map(k=>star((got[i]||0)>=k)).join('')}</em>`),lv)}</div>
+ <div class="row" id="lens" role="radiogroup" aria-label="选时长">${radios('len',C.LEN.map(l=>l.n),len)}</div>`;
+const goalTx=()=>{const b=best[lv+'-'+len];return `三颗星：按时跑完；提前 ${C.GOAL[lv][len]} 小时以上；零事故（没有仿真被清掉，也没被隔壁老师发现你偷用他的宝贝服务器）。${b!=null?`你的最好成绩：提前 ${b} 小时。`:''}`};
+const goal=()=>`<p id="goal">${goalTx()}</p>`;
+function panel(v){
+ view=v;playing=false;game.classList.add('menu');let h='';
+ if(v==='start')h=`<p>周日 23:59 截稿，仿真一个都还没跑。</p>
+ <ul id="how"><li><b>空位</b>：选一张便签，再点空位提交。</li><li><b>鹅</b>：来抢服务器名额，飞着时点一下就走。</li><li><b>VPN</b>：断了要马上接，超时仿真全被清掉。</li></ul>${levels()}<div class="row" style="margin-top:14px"><button class="go" id="go">开始仿真</button><button class="go alt" id="tohelp">看说明</button></div>${goal()}
+ <p id="keys">键盘：1 到 7 点服务器位置，V 接 VPN，S 存盘，D 清最满的磁盘，F 切换精度，C 咖啡，P 暂停。</p>`;
+ if(v==='help')h=`<h2 tabindex="-1">怎么玩</h2><p>你是做芯片研究的学生，论文周日 23:59 截稿。在那之前把所有仿真跑完就赢，一局多长自己选。</p><ul id="help">${HELP.map(([t,a,b])=>`<li><b>${t}</b><span>${a}</span><span>${b}</span></li>`).join('')}</ul><div class="row"><button class="go" id="back">看懂了</button></div>`;
+ if(v==='pause')h=`<h2>先歇会儿</h2><p>截止日期也停下来等你了，只有游戏里才有这种好事。</p><div class="row"><button class="go" id="cont">继续</button><button class="go alt" id="tohelp">看说明</button><button class="go alt" id="quit">重新开始</button></div>`;
+ if(v==='end'){
+  const w=S.over==='win',d=C.doneN(S),n=S.jobs.length,early=C.early(S),st=S.st,r=early/(S.T/C.HOUR),sr=C.stars(S),g=C.GOAL[S.lv][S.len];
+  const hd=w?(r>=.3?'提前交稿，全组震惊':r>=.08?'交稿成功':'23 点 59 分，压线交稿'):(d/n>=.8?'就差一点点':d/n>=.5?'申请延期一周':'改投下一届');
+  const tx=w?(r>=.3?'导师回信：“这么快？那再加几个工艺角吧。”':r>=.08?'导师回信：“不错，图能不能换个颜色？”':'提交系统转了三圈才显示成功，你的心跳也是。')
+   :(d/n>=.8?`只剩 ${n-d} 个没跑完。下次先交最长的那几个，把短的留到最后填空。`:'长仿真要早点交，快到断线的时候记得先存盘。');
+  h=`<h2>${hd}</h2><ul id="got" aria-label="得到 ${sr.filter(Boolean).length} 颗星">${[['按时跑完'],[`提前 ${g} 小时`],['零事故']].map(([t],i)=>`<li class="${sr[i]?'on':''}">${star(sr[i])}${t}</li>`).join('')}</ul><p>${fresh?'新纪录！':''}${tx}${S.banned?'另外，隔壁老师想找你聊聊。':''}</p><ul id="nums"><li><b>${d}/${n}</b>跑完的仿真</li>${w?`<li><b>${early}</b>提前的小时数</li>`:''}<li><b>${st.geese}</b>请走的鹅</li><li><b>${st.vpn}</b>接回 VPN 次数</li><li><b>${st.killed}</b>被清掉的仿真</li></ul>${levels()}<div class="row" style="margin-top:14px"><button class="go" id="go">再来一局</button></div>${goal()}`}
+ $('panel').innerHTML=h;
+}
+function finish(){
+ fresh=false;
+ if(S.over==='win'){const k=S.lv+'-'+S.len,e=C.early(S),n=C.stars(S).filter(Boolean).length;
+  if(!(best[k]>=e)){fresh=best[k]!=null;best[k]=e;store.set('best',best)}
+  if(!(got[S.lv]>=n)){got[S.lv]=n;store.set('stars',got)}}
+ panel('end')}
+function play(){view='play';playing=true;last=0;game.classList.remove('menu');game.classList.add('play');$('hud').hidden=false}
+function begin(){S=C.make(lv,len);qKey='';put($('say'),'textContent','三台服务器、六个空位。先选长的便签，再点空位提交。');play();render();scrollTo(0,0)}
+function title(){ // 封面上的样子
+ S=C.make(1,2);S.t=20;[[0,'后仿相噪',.6],[1,'蒙卡 200 次',.35],[2,'电感电磁场',.75]].forEach(([i,n,p])=>{const j=S.jobs.find(x=>x.n===n);j.st='run';j.p=j.w*p;S.slots[i].job=j.id});
+ S.slots[4].goose=9;S.slots[4].taps=3;S.disk=[.4,.3,.6];S.fly=[{id:900,i:5,left:3.4,side:1}];
+ game.classList.remove('play');$('hud').hidden=true;panel('start');render()}
+function help(){back=view;panel('help');$('desk').scrollIntoView();$('panel').querySelector('h2').focus({preventScroll:true})}
+function unhelp(){panel(back);scrollTo(0,0);$('tohelp').focus({preventScroll:true})}
+function pause(){if(playing)panel('pause')}
+
+const act=(f,...a)=>{if(!playing)return;f(S,...a);drain();render()};
+$('stage').addEventListener('click',e=>{const s=e.target.closest('.slot'),d=e.target.closest('.disk');if(s)act(C.tapSlot,+s.dataset.i);if(d)act(C.clean,+d.dataset.s)});
+$('air').addEventListener('pointerdown',e=>{const f=e.target.closest('.fly');if(f){e.preventDefault();act(C.tapFly,+f.dataset.id)}});
+$('air').addEventListener('click',e=>{const f=e.target.closest('.fly');if(f)act(C.tapFly,+f.dataset.id)});
+$('plug').onclick=()=>act(C.tapVpn);
+$('mfa').addEventListener('click',e=>{const b=e.target.closest('button');if(b)act(C.tapVpn,+b.dataset.i)});
+$('queue').addEventListener('click',e=>{const n=e.target.closest('.note');if(n)act(S=>{S.sel=+n.dataset.id})});
+$('save').onclick=()=>act(C.save);$('coffee').onclick=()=>act(C.coffee);$('mode').onclick=()=>act(S=>{S.fast=!S.fast});
+$('pause').onclick=()=>{if(playing)pause();else if(view==='pause')play()};
+const sndTx=()=>{$('snd').textContent=snd?'声音开':'声音关';$('snd').setAttribute('aria-pressed',snd)};sndTx();
+$('snd').onclick=()=>{snd=!snd;store.set('snd',snd);sndTx()};
+$('panel').addEventListener('click',e=>{const i=e.target.closest('button')?.id;if(i==='go')begin();if(i==='cont')play();if(i==='quit')title();if(i==='tohelp')help();if(i==='back')unhelp()});
+$('panel').addEventListener('change',e=>{if(e.target.name==='lv'){lv=+e.target.value;store.set('lv',lv)}if(e.target.name==='len'){len=+e.target.value;store.set('len',len)}if($('goal'))$('goal').textContent=goalTx()});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;const k=e.key.toLowerCase();
+ if(k==='escape'&&view==='help')return unhelp();
+ if(k==='p'){if(playing)pause();else if(view==='pause')play();return}
+ if(!playing)return;
+ if(!S.vpn.on&&S.vpn.kind==='code'&&'123'.includes(k))return act(C.tapVpn,+k-1);
+ if(k>='1'&&k<='7')act(C.tapSlot,+k-1);
+ else if(k==='v'){if(S.vpn.kind==='plug')act(C.tapVpn)}else if(k==='s')act(C.save);else if(k==='d')act(C.clean,S.disk.indexOf(Math.max(...S.disk)));else if(k==='c')act(C.coffee);else if(k==='f')act(S=>{S.fast=!S.fast})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+addEventListener('resize',()=>S&&render());
+function loop(t){requestAnimationFrame(loop);if(!playing){last=0;return}const dt=last?Math.min(.1,(t-last)/1000):0;last=t;C.step(S,dt);drain();render()}
+function start(d){if(d&&d.S&&d.S.ver===3&&!d.S.over){S=d.S;lv=S.lv;len=S.len;S.ev=[];play();render();panel('pause')}else title();requestAnimationFrame(loop)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>view==='play'||view==='pause'||(view==='help'&&back==='pause')?{S,lv}:{});
+if(hot?.ready)hot.ready(start);else start(hot?.data??{});
+}
+</script>
+</body>
+</html>
